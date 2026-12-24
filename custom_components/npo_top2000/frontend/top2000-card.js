@@ -9,9 +9,9 @@ const DEFAULTS = {
   preview_mode: "auto"
 };
 const DEMO = {
-  previous: {title:"Fix You",artist:"Coldplay",position:4,previous_position:4,cover_url:"https://npo-artistdb.b-cdn.net/images/1ff6ec5c-fe41-4917-9725-216baac1a578__Fix-You.jpg?aspect_ratio=501%3A500&width=500&height=500"},
+  previous: {title:"Fix You",artist:"Coldplay",position:4,previous_position:5,cover_url:"https://npo-artistdb.b-cdn.net/images/1ff6ec5c-fe41-4917-9725-216baac1a578__Fix-You.jpg?aspect_ratio=501%3A500&width=500&height=500"},
   current: {title:"Hotel California",artist:"Eagles",position:3,previous_position:3,cover_url:""},
-  next: {title:"Piano Man",artist:"Billy Joel",position:2,previous_position:2,cover_url:"https://npo-artistdb.b-cdn.net/images/127133aa-01dc-4340-a43b-0ec048c577dc__Piano-Man.jpg?aspect_ratio=501%3A500&width=500&height=500"}
+  next: {title:"Piano Man",artist:"Billy Joel",position:2,previous_position:1,cover_url:"https://npo-artistdb.b-cdn.net/images/127133aa-01dc-4340-a43b-0ec048c577dc__Piano-Man.jpg?aspect_ratio=501%3A500&width=500&height=500"}
 };
 const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
 class Top2000Card extends HTMLElement {
@@ -21,15 +21,20 @@ class Top2000Card extends HTMLElement {
   set hass(value) { this._hass = value; this.render(); }
   connectedCallback() { if (!this._timer) this._timer = setInterval(() => this.render(), 1000); this.render(); }
   disconnectedCallback() { clearInterval(this._timer); this._timer = null; }
-  getCardSize() { return 5; }
-  getGridOptions() { return {columns: 12, rows: 5, min_columns: 6, min_rows: 3}; }
+  getCardSize() { return 10; }
+  getGridOptions() { return {columns: 12, rows: 9, min_columns: 6, min_rows: 6, max_rows: 12}; }
   item(id, label, featured, demoKey) {
     const entity = this._hass?.states[id];
     const a = demoKey ? DEMO[demoKey] : (entity?.attributes || {});
     if (!a.title) return `<section class="song ${featured ? "featured" : ""}"><div class="label">${label}</div><div class="empty">Nog geen nummer beschikbaar</div></section>`;
-    const previous = a.previous_position === 0 || a.previous_position === "0" ? "Nieuw" : (a.previous_position == null ? "Onbekend" : `#${esc(a.previous_position)}`);
+    const currentRank = Number(a.position);
+    const oldRank = Number(a.previous_position);
+    const validOld = Number.isFinite(oldRank) && oldRank > 0;
+    const delta = validOld ? oldRank - currentRank : null;
+    const movement = !validOld ? `<span class="new">NIEUW</span>` : delta > 0 ? `<span class="up" aria-label="Gestegen">▲</span>` : delta < 0 ? `<span class="down" aria-label="Gedaald">▼</span>` : `<span class="same" aria-label="Gelijk gebleven">━</span>`;
+    const oldLabel = validOld && delta !== 0 ? `<span class="old">#${esc(a.previous_position)}</span>` : "";
     const cover = /^https:\/\//i.test(a.cover_url || "") ? `<img loading="lazy" src="${esc(a.cover_url)}" alt="Albumhoes">` : `<div class="no-cover">♫</div>`;
-    return `<section class="song ${featured ? "featured" : ""}"><div class="label">${label}</div>${cover}<div class="title">${esc(a.title)}</div><div class="artist">${esc(a.artist)}</div><div class="rank">#${esc(a.position)} <span>Vorig jaar: ${previous}</span></div></section>`;
+    return `<section class="song ${featured ? "featured" : ""}"><div class="label">${label}</div>${cover}<div class="title">${esc(a.title)}</div><div class="artist">${esc(a.artist)}</div><div class="rank">#${esc(a.position)} ${movement} ${oldLabel}</div></section>`;
   }
   render() {
     if (!this.config) return;
@@ -57,6 +62,11 @@ class Top2000Card extends HTMLElement {
     } else {
       body = `<div class="message"><p>Wachten op de Top 2000-integratie…</p><p class="sub">Controleer de status-entiteit in de kaartinstellingen.</p></div>`;
     }
+    // Avoid recreating album <img> nodes on every coordinator or clock update.
+    // Countdown still updates every second; live layout only changes on track data changes.
+    const signature = `${phase}|${preview}|${this.config.title}|${body}`;
+    if (signature === this._lastRenderSignature) return;
+    this._lastRenderSignature = signature;
     this.shadowRoot.innerHTML = `<style>
       :host {display:block;color:var(--primary-text-color,#f4f4f4)}
       ha-card {display:block;overflow:hidden;background:var(--ha-card-background,var(--card-background-color,#1b2532));border-radius:var(--ha-card-border-radius,16px);padding:18px;box-sizing:border-box}
@@ -70,7 +80,7 @@ class Top2000Card extends HTMLElement {
       .title {font-size:15px;font-weight:750;overflow-wrap:anywhere;line-height:1.25}
       .artist {font-size:13px;opacity:.75;margin-top:4px;overflow-wrap:anywhere}
       .rank {font-weight:800;margin-top:12px;font-size:14px}
-      .rank span {display:block;font-weight:400;font-size:12px;opacity:.7;margin-top:4px}
+      .rank .up {color:#2eaf62;margin-left:5px}.rank .down {color:#e05252;margin-left:5px}.rank .same {color:#999;margin-left:5px}.rank .new {color:#2eaf62;font-size:11px;margin-left:5px}.rank .old {font-weight:400;color:var(--secondary-text-color,#999);font-size:12px;margin-left:5px}
       .empty {padding:35px 0;opacity:.65;font-size:13px}
       .message {text-align:center;padding:30px 10px 34px}
       .message p {font-size:16px;margin:10px 0}.message .sub {font-size:13px;opacity:.7}
@@ -79,7 +89,7 @@ class Top2000Card extends HTMLElement {
       .count {font-size:clamp(23px,5vw,43px);font-weight:800;margin:15px 0;font-variant-numeric:tabular-nums}
       .count small {font-size:12px;opacity:.7;margin-right:7px}
       .foot {text-align:right;font-size:11px;opacity:.65;margin-top:12px}
-      @media(max-width:480px){ha-card{padding:12px}.songs{gap:6px}.song{padding:7px}.title{font-size:12px}.artist,.rank{font-size:11px}.rank span{font-size:10px}.label{font-size:9px;letter-spacing:0}.message{padding:25px 0}}
+      @media(max-width:480px){ha-card{padding:12px}.songs{gap:6px}.song{padding:7px}.title{font-size:12px}.artist,.rank{font-size:11px}.rank .old{font-size:10px}.label{font-size:9px;letter-spacing:0}.message{padding:25px 0}}
     </style><ha-card><h2>${esc(this.config.title)}</h2>${body}</ha-card>`;
   }
 }

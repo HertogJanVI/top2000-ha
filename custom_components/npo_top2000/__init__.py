@@ -17,7 +17,7 @@ async def _register_card(hass):
     if state.get("card_registered"):
         return
     await hass.http.async_register_static_paths([StaticPathConfig("/npo_top2000", str(Path(__file__).parent / "frontend"), False)])
-    url = f"{CARD_PATH}?v=0.1.1"
+    url = f"{CARD_PATH}?v=0.1.2"
     lovelace = hass.data.get("lovelace")
     resources = getattr(lovelace, "resources", None)
     registered = False

@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.2
+- Avoid unnecessary album-cover redraws.
+- Position movement arrows and prior position only when different.
+- Corrected preview example rankings.
+- Increased card sizing to prevent dashboard overlap.
+
+
 ## v0.1.1
 - Card editor preview modes for live sample tracks, countdown and off-season.
 - No changes to live data polling.
