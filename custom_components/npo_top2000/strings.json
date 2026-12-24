@@ -1,0 +1,29 @@
+{
+  "title": "NPO Top 2000",
+  "config": {
+    "step": {
+      "user": {
+        "title": "NPO Top 2000 instellen",
+        "data": {
+          "chart_url": "Top 2000-lijst URL ({year} voor jaartal)",
+          "live_url": "Nu speelt URL"
+        },
+        "data_description": {
+          "chart_url": "Standaard wordt het actuele jaar ingevuld met {year}.",
+          "live_url": "Endpoint voor actuele NPO Radio 2-afspeelinformatie."
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "API-adressen wijzigen",
+        "data": {
+          "chart_url": "Top 2000-lijst URL",
+          "live_url": "Nu speelt URL"
+        }
+      }
+    }
+  }
+}
