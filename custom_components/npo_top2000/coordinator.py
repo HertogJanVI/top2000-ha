@@ -53,13 +53,8 @@ def resolve(chart, live, now):
             continue
         if end and end < now - timedelta(seconds=90):
             continue
-        # Match op unieke track-ID
         track_id = (play.get("radioTracks") or {}).get("id")
-
-        candidates = [
-            i for i, item in enumerate(ordered)
-            if track_id and (item.get("track") or {}).get("id") == track_id
-        ]
+        candidates = [i for i, item in enumerate(ordered) if track_id and (item.get("track") or {}).get("id") == track_id]
         if candidates:
             index = min(candidates, key=lambda i: abs((parse_time(ordered[i].get("broadcastTime")) or now) - start))
             source = "live"

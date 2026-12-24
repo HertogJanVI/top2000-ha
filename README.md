@@ -38,3 +38,6 @@ Controleer de echte entity-ID's onder Apparaten en diensten. Als ze afwijken, ki
 
 ## GitHub / HACS updates
 Publiceer de inhoud van deze ZIP in de **root** van een GitHub-repository, bijvoorbeeld `npo-top2000-ha`. Voeg die repository in HACS toe als **Custom repository**, type **Integration**. Maak een GitHub-release met tag `v0.1.0`. Voor volgende updates verhoog je de versie in `manifest.json` (bijvoorbeeld `0.1.1`) en maak je een nieuwe release/tag `v0.1.1`. HACS kan dan de update aanbieden. De ingebouwde kaart wordt met de integratie mee bijgewerkt.
+
+## Card preview
+Open dashboard editing > edit NPO Top 2000 card > Preview mode. Choose Live layout, Countdown or Off-season. Live layout uses sample tracks and never changes the actual sensors. Switch back to Automatic before saving the final dashboard.

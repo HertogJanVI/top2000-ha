@@ -5,7 +5,13 @@ const DEFAULTS = {
   previous_entity: "sensor.npo_top_2000_vorige_nummer",
   current_entity: "sensor.npo_top_2000_huidig_nummer",
   next_entity: "sensor.npo_top_2000_volgende_nummer",
-  title: "NPO Radio 2 Top 2000"
+  title: "NPO Radio 2 Top 2000",
+  preview_mode: "auto"
+};
+const DEMO = {
+  previous: {title:"Fix You",artist:"Coldplay",position:4,previous_position:4,cover_url:"https://npo-artistdb.b-cdn.net/images/1ff6ec5c-fe41-4917-9725-216baac1a578__Fix-You.jpg?aspect_ratio=501%3A500&width=500&height=500"},
+  current: {title:"Hotel California",artist:"Eagles",position:3,previous_position:3,cover_url:""},
+  next: {title:"Piano Man",artist:"Billy Joel",position:2,previous_position:2,cover_url:"https://npo-artistdb.b-cdn.net/images/127133aa-01dc-4340-a43b-0ec048c577dc__Piano-Man.jpg?aspect_ratio=501%3A500&width=500&height=500"}
 };
 const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
 class Top2000Card extends HTMLElement {
@@ -17,9 +23,9 @@ class Top2000Card extends HTMLElement {
   disconnectedCallback() { clearInterval(this._timer); this._timer = null; }
   getCardSize() { return 5; }
   getGridOptions() { return {columns: 12, rows: 5, min_columns: 6, min_rows: 3}; }
-  item(id, label, featured) {
+  item(id, label, featured, demoKey) {
     const entity = this._hass?.states[id];
-    const a = entity?.attributes || {};
+    const a = demoKey ? DEMO[demoKey] : (entity?.attributes || {});
     if (!a.title) return `<section class="song ${featured ? "featured" : ""}"><div class="label">${label}</div><div class="empty">Nog geen nummer beschikbaar</div></section>`;
     const previous = a.previous_position === 0 || a.previous_position === "0" ? "Nieuw" : (a.previous_position == null ? "Onbekend" : `#${esc(a.previous_position)}`);
     const cover = /^https:\/\//i.test(a.cover_url || "") ? `<img loading="lazy" src="${esc(a.cover_url)}" alt="Albumhoes">` : `<div class="no-cover">♫</div>`;
@@ -29,21 +35,22 @@ class Top2000Card extends HTMLElement {
     if (!this.config) return;
     if (!this.shadowRoot) this.attachShadow({mode:"open"});
     const status = this._hass?.states[this.config.status_entity];
-    const phase = status?.state || "waiting";
+    const preview = this.config.preview_mode || "auto";
+    const phase = preview === "auto" ? (status?.state || "waiting") : preview;
     const start = new Date(status?.attributes?.next_start || "");
     const valid = Number.isFinite(start.getTime());
-    const daysUntil = valid ? Math.max(0, start.getTime() - Date.now()) : 0;
+    const daysUntil = preview === "countdown" ? 2*86400000 + 4*3600000 + 25*60000 + 12*1000 : (valid ? Math.max(0, start.getTime() - Date.now()) : 0);
     const days = Math.floor(daysUntil / 86400000);
     const hours = Math.floor(daysUntil / 3600000) % 24;
     const minutes = Math.floor(daysUntil / 60000) % 60;
     const seconds = Math.floor(daysUntil / 1000) % 60;
     const two = n => String(n).padStart(2,"0");
     let body;
-    if ((phase === "live" || phase === "countdown") && status?.attributes?.chart_error) {
+    if (preview === "auto" && (phase === "live" || phase === "countdown") && status?.attributes?.chart_error) {
       body = `<div class="message"><div class="note">!</div><p>De Top 2000-lijst kon nog niet worden opgehaald.</p><p class="sub">Nieuwe poging binnen maximaal 2 uur. Controleer de API-URL en Home Assistant-logboeken.</p></div>`;
     } else if (phase === "live") {
-      body = `<div class="songs">${this.item(this.config.previous_entity,"ZOJUIST",false)}${this.item(this.config.current_entity,"SPEELT NU",true)}${this.item(this.config.next_entity,"HIERNA",false)}</div><div class="foot">${status?.attributes?.source === "schedule" ? "Volgens uitzendschema (benadering)" : status?.attributes?.source === "live" ? "Gebaseerd op actuele NPO-afspeelinformatie" : "Wachten op lijstgegevens"}</div>`;
-    } else if (phase === "countdown" && valid) {
+      body = `<div class="songs">${this.item(this.config.previous_entity,"ZOJUIST",false,preview === "live" ? "previous" : null)}${this.item(this.config.current_entity,"SPEELT NU",true,preview === "live" ? "current" : null)}${this.item(this.config.next_entity,"HIERNA",false,preview === "live" ? "next" : null)}</div><div class="foot">${preview === "live" ? "PREVIEW: sample tracks, not live data" : status?.attributes?.source === "schedule" ? "Volgens uitzendschema (benadering)" : status?.attributes?.source === "live" ? "Gebaseerd op actuele NPO-afspeelinformatie" : "Wachten op lijstgegevens"}</div>`;
+    } else if (phase === "countdown" && (valid || preview === "countdown")) {
       body = `<div class="message"><div class="eyebrow">HET BEGINT BIJNA</div><div class="count">${days}<small>d</small> ${two(hours)}<small>u</small> ${two(minutes)}<small>m</small> ${two(seconds)}<small>s</small></div><p>25 december om 00:00 begint de Top 2000.</p></div>`;
     } else if (phase === "offseason") {
       body = `<div class="message"><div class="note">♫</div><p>De Top 2000 begint weer op <strong>25 december om 00:00</strong>.</p><p class="sub">Vanaf 20 december verschijnt hier de aftelling.</p></div>`;
@@ -83,8 +90,9 @@ class Top2000Editor extends HTMLElement {
     if (!this.config) return;
     if (!this.shadowRoot) this.attachShadow({mode:"open"});
     const fields = [["title","Titel"],["status_entity","Status-entiteit"],["previous_entity","Vorig nummer"],["current_entity","Huidig nummer"],["next_entity","Volgend nummer"]];
-    this.shadowRoot.innerHTML = `<style>label{display:block;margin:12px 0;font-size:13px}input{display:block;box-sizing:border-box;width:100%;padding:9px;border:1px solid var(--divider-color,#888);border-radius:6px;background:var(--card-background-color,#fff);color:var(--primary-text-color,#222)}</style>${fields.map(([key,label])=>`<label>${label}<input data-key="${key}" value="${esc(this.config[key])}"></label>`).join("")}`;
-    this.shadowRoot.querySelectorAll("input").forEach(input => input.addEventListener("change", event => {
+    this.shadowRoot.innerHTML = `<style>label{display:block;margin:12px 0;font-size:13px}input,select{display:block;box-sizing:border-box;width:100%;padding:9px;border:1px solid var(--divider-color,#888);border-radius:6px;background:var(--card-background-color,#fff);color:var(--primary-text-color,#222)}</style><label>Preview mode<select data-key="preview_mode"><option value="auto">Automatic (live data)</option><option value="live">Live layout (sample tracks)</option><option value="countdown">Countdown preview</option><option value="offseason">Off-season preview</option></select></label><small>Preview uses sample tracks only. Select Automatic again before saving your final dashboard.</small>${fields.map(([key,label])=>`<label>${label}<input data-key="${key}" value="${esc(this.config[key])}"></label>`).join("")}`;
+    this.shadowRoot.querySelector('select').value = this.config.preview_mode || "auto";
+    this.shadowRoot.querySelectorAll("input,select").forEach(input => input.addEventListener("change", event => {
       const key = event.target.dataset.key;
       this.config = {...this.config,[key]:event.target.value};
       this.dispatchEvent(new CustomEvent("config-changed",{detail:{config:this.config},bubbles:true,composed:true}));
