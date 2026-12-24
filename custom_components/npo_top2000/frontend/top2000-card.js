@@ -6,7 +6,9 @@ const DEFAULTS = {
   current_entity: "sensor.npo_top_2000_huidig_nummer",
   next_entity: "sensor.npo_top_2000_volgende_nummer",
   title: "NPO Radio 2 Top 2000",
-  preview_mode: "auto"
+  preview_mode: "auto",
+  layout: "horizontal",
+  show_title: true
 };
 const DEMO = {
   previous: {title:"Fix You",artist:"Coldplay",position:4,previous_position:5,cover_url:"https://npo-artistdb.b-cdn.net/images/1ff6ec5c-fe41-4917-9725-216baac1a578__Fix-You.jpg?aspect_ratio=501%3A500&width=500&height=500"},
@@ -17,12 +19,19 @@ const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;",
 class Top2000Card extends HTMLElement {
   static getStubConfig() { return {...DEFAULTS}; }
   static getConfigElement() { return document.createElement("npo-top2000-card-editor"); }
-  setConfig(config) { this.config = {...DEFAULTS, ...config}; this.render(); }
+  setConfig(config) { this.config = {...DEFAULTS, ...config}; this._lastRenderSignature = null; this.render(); }
   set hass(value) { this._hass = value; this.render(); }
-  connectedCallback() { if (!this._timer) this._timer = setInterval(() => this.render(), 1000); this.render(); }
-  disconnectedCallback() { clearInterval(this._timer); this._timer = null; }
-  getCardSize() { return 10; }
-  getGridOptions() { return {columns: 12, rows: 9, min_columns: 6, min_rows: 6, max_rows: 12}; }
+  connectedCallback() {
+    if (!this._timer) this._timer = setInterval(() => this.render(), 1000);
+    if (!this._observer && typeof ResizeObserver !== "undefined") {
+      this._observer = new ResizeObserver(() => this.dispatchEvent(new Event("card-size-changed", {bubbles:true,composed:true})));
+      this._observer.observe(this);
+    }
+    this.render();
+  }
+  disconnectedCallback() { clearInterval(this._timer); this._timer = null; this._observer?.disconnect(); this._observer = null; }
+  getCardSize() { return Math.max(2, Math.ceil((this.getBoundingClientRect().height || 180) / 50)); }
+  getGridOptions() { return {columns: 12, rows: "auto", min_columns: 4, min_rows: 2}; }
   item(id, label, featured, demoKey) {
     const entity = this._hass?.states[id];
     const a = demoKey ? DEMO[demoKey] : (entity?.attributes || {});
@@ -34,7 +43,7 @@ class Top2000Card extends HTMLElement {
     const movement = !validOld ? `<span class="new">NIEUW</span>` : delta > 0 ? `<span class="up" aria-label="Gestegen">▲</span>` : delta < 0 ? `<span class="down" aria-label="Gedaald">▼</span>` : `<span class="same" aria-label="Gelijk gebleven">━</span>`;
     const oldLabel = validOld && delta !== 0 ? `<span class="old">#${esc(a.previous_position)}</span>` : "";
     const cover = /^https:\/\//i.test(a.cover_url || "") ? `<img loading="lazy" src="${esc(a.cover_url)}" alt="Albumhoes">` : `<div class="no-cover">♫</div>`;
-    return `<section class="song ${featured ? "featured" : ""}"><div class="label">${label}</div>${cover}<div class="title">${esc(a.title)}</div><div class="artist">${esc(a.artist)}</div><div class="rank">#${esc(a.position)} ${movement} ${oldLabel}</div></section>`;
+    return `<section class="song ${featured ? "featured" : ""}"><div class="label">${label}</div>${cover}<div class="rank">#${esc(a.position)} ${movement} ${oldLabel}</div><div class="details"><div class="title">${esc(a.title)}</div><div class="artist">${esc(a.artist)}</div></div></section>`;
   }
   render() {
     if (!this.config) return;
@@ -64,7 +73,7 @@ class Top2000Card extends HTMLElement {
     }
     // Avoid recreating album <img> nodes on every coordinator or clock update.
     // Countdown still updates every second; live layout only changes on track data changes.
-    const signature = `${phase}|${preview}|${this.config.title}|${body}`;
+    const signature = `${phase}|${preview}|${this.config.title}|${this.config.show_title}|${this.config.layout}|${body}`;
     if (signature === this._lastRenderSignature) return;
     this._lastRenderSignature = signature;
     this.shadowRoot.innerHTML = `<style>
@@ -72,6 +81,15 @@ class Top2000Card extends HTMLElement {
       ha-card {display:block;overflow:hidden;background:var(--ha-card-background,var(--card-background-color,#1b2532));border-radius:var(--ha-card-border-radius,16px);padding:18px;box-sizing:border-box}
       h2 {margin:0 0 15px;font-size:19px;font-weight:750;letter-spacing:.2px}
       .songs {display:grid;grid-template-columns:1fr 1.25fr 1fr;gap:12px;align-items:stretch}
+      .vertical .songs {display:flex;flex-direction:column;gap:8px}
+      .vertical .song {display:grid;grid-template-columns:90px minmax(54px,auto) minmax(0,1fr);grid-template-rows:auto 1fr;align-items:center;text-align:left;gap:4px 12px;padding:9px}
+      .vertical .label {grid-column:1/-1;margin:0;font-size:10px}
+      .vertical .song img,.vertical .song .no-cover {grid-column:1;grid-row:2;width:90px;height:90px;max-width:100%;margin:0}
+      .vertical .rank {grid-column:2;grid-row:2;margin:0;white-space:nowrap}
+      .vertical .details {grid-column:3;grid-row:2;min-width:0}
+      .vertical .title {font-size:15px}
+      .vertical .rank .old {display:block;margin-left:0}
+      @media(max-width:420px){.vertical .song {grid-template-columns:64px minmax(48px,auto) minmax(0,1fr);gap:4px 7px}.vertical .song img,.vertical .song .no-cover{width:64px;height:64px}.vertical .title{font-size:12px}.vertical .rank{font-size:12px}}
       .song {background:color-mix(in srgb,var(--primary-text-color,#fff) 5%,transparent);border-radius:12px;padding:12px;min-width:0;text-align:center}
       .song.featured {background:color-mix(in srgb,var(--primary-color,#03a9f4) 15%,transparent);outline:1px solid var(--primary-color,#03a9f4)}
       .label {font-size:11px;font-weight:800;letter-spacing:1.4px;margin-bottom:10px;opacity:.8}
@@ -90,7 +108,7 @@ class Top2000Card extends HTMLElement {
       .count small {font-size:12px;opacity:.7;margin-right:7px}
       .foot {text-align:right;font-size:11px;opacity:.65;margin-top:12px}
       @media(max-width:480px){ha-card{padding:12px}.songs{gap:6px}.song{padding:7px}.title{font-size:12px}.artist,.rank{font-size:11px}.rank .old{font-size:10px}.label{font-size:9px;letter-spacing:0}.message{padding:25px 0}}
-    </style><ha-card><h2>${esc(this.config.title)}</h2>${body}</ha-card>`;
+    </style><ha-card class="${this.config.layout === "vertical" ? "vertical" : "horizontal"}">${this.config.show_title ? `<h2>${esc(this.config.title)}</h2>` : ""}${body}</ha-card>`;
   }
 }
 class Top2000Editor extends HTMLElement {
@@ -100,11 +118,13 @@ class Top2000Editor extends HTMLElement {
     if (!this.config) return;
     if (!this.shadowRoot) this.attachShadow({mode:"open"});
     const fields = [["title","Titel"],["status_entity","Status-entiteit"],["previous_entity","Vorig nummer"],["current_entity","Huidig nummer"],["next_entity","Volgend nummer"]];
-    this.shadowRoot.innerHTML = `<style>label{display:block;margin:12px 0;font-size:13px}input,select{display:block;box-sizing:border-box;width:100%;padding:9px;border:1px solid var(--divider-color,#888);border-radius:6px;background:var(--card-background-color,#fff);color:var(--primary-text-color,#222)}</style><label>Preview mode<select data-key="preview_mode"><option value="auto">Automatic (live data)</option><option value="live">Live layout (sample tracks)</option><option value="countdown">Countdown preview</option><option value="offseason">Off-season preview</option></select></label><small>Preview uses sample tracks only. Select Automatic again before saving your final dashboard.</small>${fields.map(([key,label])=>`<label>${label}<input data-key="${key}" value="${esc(this.config[key])}"></label>`).join("")}`;
-    this.shadowRoot.querySelector('select').value = this.config.preview_mode || "auto";
+    this.shadowRoot.innerHTML = `<style>label{display:block;margin:12px 0;font-size:13px}input,select{display:block;box-sizing:border-box;width:100%;padding:9px;border:1px solid var(--divider-color,#888);border-radius:6px;background:var(--card-background-color,#fff);color:var(--primary-text-color,#222)}</style><label>Preview mode<select data-key="preview_mode"><option value="auto">Automatic (live data)</option><option value="live">Live layout (sample tracks)</option><option value="countdown">Countdown preview</option><option value="offseason">Off-season preview</option></select></label><small>Preview uses sample tracks only. Select Automatic again before saving your final dashboard.</small><label>Layout<select data-key="layout"><option value="horizontal">Horizontal (three columns)</option><option value="vertical">Vertical (three rows)</option></select></label><label><input type="checkbox" data-key="show_title"> Show card title</label>${fields.map(([key,label])=>`<label>${label}<input data-key="${key}" value="${esc(this.config[key])}"></label>`).join("")}`;
+    this.shadowRoot.querySelector('[data-key="preview_mode"]').value = this.config.preview_mode || "auto";
+    this.shadowRoot.querySelector('[data-key="layout"]').value = this.config.layout || "horizontal";
+    this.shadowRoot.querySelector('[data-key="show_title"]').checked = this.config.show_title !== false;
     this.shadowRoot.querySelectorAll("input,select").forEach(input => input.addEventListener("change", event => {
       const key = event.target.dataset.key;
-      this.config = {...this.config,[key]:event.target.value};
+      this.config = {...this.config,[key]:event.target.type === "checkbox" ? event.target.checked : event.target.value};
       this.dispatchEvent(new CustomEvent("config-changed",{detail:{config:this.config},bubbles:true,composed:true}));
     }));
   }

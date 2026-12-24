@@ -1,7 +1,7 @@
 {
   "domain": "npo_top2000",
   "name": "NPO Top 2000",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "documentation": "https://www.nporadio2.nl/top2000",
   "dependencies": [
     "http",

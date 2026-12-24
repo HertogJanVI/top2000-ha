@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.3
+- Horizontal or vertical layout selector.
+- Optional card title.
+- Dynamic height reporting and automatic section rows.
+- No custom reload notification.
+
+
 ## v0.1.2
 - Avoid unnecessary album-cover redraws.
 - Position movement arrows and prior position only when different.
